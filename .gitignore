@@ -1,0 +1,15 @@
+# Python artifacts
+__pycache__/
+*.py[cod]
+.mypy_cache/
+.pytest_cache/
+
+# Virtual environment
+.venv/
+
+# Data, index and outputs (generated or provided by evaluator)
+data/
+
+# Evaluation tools and task materials (not part of the solution)
+moulinette
+task_desc/

@@ -1,0 +1,2 @@
+[flake8]
+exclude = .venv, data, task_desc, __pycache__, .mypy_cache
