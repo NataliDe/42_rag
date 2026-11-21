@@ -1,6 +1,8 @@
 """Split corpus files into chunks of at most max_chunk_size characters."""
 
+import ast
 import re
+import warnings
 
 from src.models import Chunk
 
@@ -8,6 +10,7 @@ HEADING_RE = re.compile(r"#{1,6}\s")
 FENCES = ("```", "~~~")
 MIN_SECTION_SIZE = 200
 SEPARATORS = ("\n\n", "\n")
+DEFINITIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
 
 
 def find_markdown_sections(text: str) -> list[tuple[int, int]]:
@@ -109,24 +112,27 @@ def split_span(
     return pieces
 
 
-def chunk_markdown(
-    file_path: str, text: str, max_chunk_size: int
+def make_chunks(
+    file_path: str,
+    text: str,
+    sections: list[tuple[int, int]],
+    max_chunk_size: int,
 ) -> list[Chunk]:
-    """Chunk a Markdown or plain-text file by headings.
+    """Merge short sections, split long ones and build non-empty chunks.
 
     Args:
         file_path: Path stored in each chunk (as in the corpus).
         text: File content.
+        sections: Consecutive (start, end) spans covering the text.
         max_chunk_size: Maximum chunk length in characters.
 
     Returns:
         List of non-empty chunks.
     """
-    sections = merge_short_sections(
-        find_markdown_sections(text), MIN_SECTION_SIZE
-    )
     chunks: list[Chunk] = []
-    for section_start, section_end in sections:
+    for section_start, section_end in merge_short_sections(
+        sections, MIN_SECTION_SIZE
+    ):
         for start, end in split_span(
             text, section_start, section_end, max_chunk_size
         ):
@@ -141,3 +147,137 @@ def chunk_markdown(
                     )
                 )
     return chunks
+
+
+def chunk_markdown(
+    file_path: str, text: str, max_chunk_size: int
+) -> list[Chunk]:
+    """Chunk a Markdown or plain-text file by headings.
+
+    Args:
+        file_path: Path stored in each chunk (as in the corpus).
+        text: File content.
+        max_chunk_size: Maximum chunk length in characters.
+
+    Returns:
+        List of non-empty chunks.
+    """
+    return make_chunks(
+        file_path, text, find_markdown_sections(text), max_chunk_size
+    )
+
+
+def line_offsets(text: str) -> list[int]:
+    """Return the character offset where each line starts.
+
+    Args:
+        text: File content.
+
+    Returns:
+        List where index i is the offset of line i + 1.
+    """
+    return [0] + [match.end() for match in re.finditer("\n", text)]
+
+
+def node_start(node: ast.stmt, offsets: list[int]) -> int:
+    """Return the offset of the line where a statement begins.
+
+    Decorators count as part of the decorated function or class.
+
+    Args:
+        node: Statement node from the AST.
+        offsets: Line start offsets from line_offsets().
+
+    Returns:
+        Character offset of the statement's first line.
+    """
+    first_line = node.lineno
+    if isinstance(node, DEFINITIONS) and node.decorator_list:
+        first_line = node.decorator_list[0].lineno
+    return offsets[first_line - 1]
+
+
+def find_python_sections(
+    body: list[ast.stmt],
+    start: int,
+    end: int,
+    offsets: list[int],
+    max_size: int,
+) -> list[tuple[int, int]]:
+    """Split a span at the statements of body.
+
+    Classes and functions longer than max_size are split
+    recursively at the statements of their own body.
+
+    Args:
+        body: Statements contained in the span.
+        start: Span start (inclusive).
+        end: Span end (exclusive).
+        offsets: Line start offsets from line_offsets().
+        max_size: Maximum section length before recursing.
+
+    Returns:
+        List of (start, end) spans covering [start, end).
+    """
+    starts = [start] + [node_start(node, offsets) for node in body[1:]]
+    ends = starts[1:] + [end]
+    sections: list[tuple[int, int]] = []
+    for node, section_start, section_end in zip(body, starts, ends):
+        too_long = section_end - section_start > max_size
+        if too_long and isinstance(node, DEFINITIONS) and len(node.body) > 1:
+            sections.extend(
+                find_python_sections(
+                    node.body, section_start, section_end, offsets, max_size
+                )
+            )
+        else:
+            sections.append((section_start, section_end))
+    return sections
+
+
+def chunk_python(
+    file_path: str, text: str, max_chunk_size: int
+) -> list[Chunk]:
+    """Chunk a Python file along its classes, functions and statements.
+
+    Falls back to plain line-based splitting if the file cannot be parsed.
+
+    Args:
+        file_path: Path stored in each chunk (as in the corpus).
+        text: File content.
+        max_chunk_size: Maximum chunk length in characters.
+
+    Returns:
+        List of non-empty chunks.
+    """
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            tree: ast.Module | None = ast.parse(text)
+    except (SyntaxError, ValueError, RecursionError):
+        tree = None
+    if tree is None or not tree.body:
+        sections = [(0, len(text))]
+    else:
+        sections = find_python_sections(
+            tree.body, 0, len(text), line_offsets(text), max_chunk_size
+        )
+    return make_chunks(file_path, text, sections, max_chunk_size)
+
+
+def chunk_file(
+    file_path: str, text: str, max_chunk_size: int
+) -> list[Chunk]:
+    """Chunk a file with the strategy matching its extension.
+
+    Args:
+        file_path: Path stored in each chunk (as in the corpus).
+        text: File content.
+        max_chunk_size: Maximum chunk length in characters.
+
+    Returns:
+        List of non-empty chunks.
+    """
+    if file_path.endswith(".py"):
+        return chunk_python(file_path, text, max_chunk_size)
+    return chunk_markdown(file_path, text, max_chunk_size)
