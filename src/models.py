@@ -13,6 +13,12 @@ class MinimalSource(BaseModel):
     last_character_index: int
 
 
+class Chunk(MinimalSource):
+    """A piece of a corpus file stored in the index."""
+
+    text: str
+
+
 class UnansweredQuestion(BaseModel):
     """A question without an answer."""
 
