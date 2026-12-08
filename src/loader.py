@@ -14,6 +14,8 @@ def find_files(root: Path) -> list[Path]:
     Returns:
         Sorted list of file paths with a supported extension.
     """
+    if not root.is_dir():
+        raise ValueError(f"Invalid directory: {root}")
     return sorted(
         path
         for path in root.rglob("*")
@@ -33,5 +35,6 @@ def read_file(path: Path) -> str | None:
     try:
         with open(path, encoding="utf-8", newline="") as file:
             return file.read()
-    except (OSError, UnicodeDecodeError):
+    except (OSError, UnicodeDecodeError) as error:
+        print(f"Warning: Cannot read {path}: {error}")
         return None
