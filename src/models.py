@@ -19,6 +19,19 @@ class Chunk(MinimalSource):
     text: str
 
 
+class IndexedChunk(Chunk):
+    """A stored chunk together with the tokens used for retrieval."""
+
+    tokens: list[str]
+
+
+class CorpusIndex(BaseModel):
+    """The persisted representation of one indexed corpus."""
+
+    max_chunk_size: int = Field(gt=0)
+    chunks: list[IndexedChunk]
+
+
 class UnansweredQuestion(BaseModel):
     """A question without an answer."""
 

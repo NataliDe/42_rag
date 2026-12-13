@@ -34,14 +34,18 @@ class BM25:
             k1: Term frequency saturation.
             b: Strength of document length normalization.
         """
+        self.postings: dict[str, list[tuple[int, float]]] = {}
         size = len(documents)
         lengths = [len(tokens) for tokens in documents]
-        average = sum(lengths) / size if size else 1.0
+        total_length = sum(lengths)
+        if total_length == 0:
+            return
+
+        average = total_length / size
         term_counts = [Counter(tokens) for tokens in documents]
         document_frequency: Counter[str] = Counter()
         for counts in term_counts:
             document_frequency.update(counts.keys())
-        self.postings: dict[str, list[tuple[int, float]]] = {}
         for doc_id, counts in enumerate(term_counts):
             norm = k1 * (1 - b + b * lengths[doc_id] / average)
             for term, tf in counts.items():
