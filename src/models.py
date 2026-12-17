@@ -28,7 +28,7 @@ class IndexedChunk(Chunk):
 class CorpusIndex(BaseModel):
     """The persisted representation of one indexed corpus."""
 
-    max_chunk_size: int = Field(gt=0)
+    max_chunk_size: int = Field(gt=0, le=2000)
     chunks: list[IndexedChunk]
 
 
