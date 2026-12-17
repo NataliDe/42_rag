@@ -1,7 +1,9 @@
+"""Tests for Markdown and Python chunking."""
 
-from src.chunking import chunk_file, chunk_markdown, chunk_python
+from src.chunking import chunk_markdown, chunk_python
 
-def test_chunk_size():
+
+def test_chunk_size() -> None:
     text = "Hello world\n" * 5000
 
     chunks = chunk_markdown(
@@ -14,7 +16,7 @@ def test_chunk_size():
         assert len(chunk.text) <= 2000
 
 
-def test_empty_file():
+def test_empty_file() -> None:
     text = ""
 
     chunks = chunk_markdown(
@@ -25,7 +27,8 @@ def test_empty_file():
 
     assert chunks == []
 
-def test_no_missing_text():
+
+def test_no_missing_text() -> None:
     text = (
         "# Introduction\n"
         "Hello world!\n\n"
@@ -43,7 +46,8 @@ def test_no_missing_text():
 
     assert reconstructed == text
 
-def test_chunk_coordinates():
+
+def test_chunk_coordinates() -> None:
     text = (
         "# Introduction\n\n"
         "Hello world!\n\n"
@@ -66,10 +70,8 @@ def test_chunk_coordinates():
         assert start < end
         assert text[start:end] == chunk.text
 
-from src.chunking import chunk_python
 
-
-def test_python_functions():
+def test_python_functions() -> None:
     text = (
         "def hello():\n"
         "    print('Hello')\n"
@@ -90,11 +92,7 @@ def test_python_functions():
     assert "def goodbye" in chunks[1].text
 
 
-@staticmethod
-def hello():
-    return "Hello"
-
-def test_python_decorators():
+def test_python_decorators() -> None:
     text = (
         "def first():\n"
         "    return 1\n"
@@ -114,7 +112,8 @@ def test_python_decorators():
     assert "@staticmethod" in chunks[1].text
     assert "def second" in chunks[1].text
 
-def test_python_syntax_error():
+
+def test_python_syntax_error() -> None:
     text = (
         "def broken(\n"
         "    print('Hello')\n"
@@ -137,7 +136,8 @@ def test_python_syntax_error():
             ] == chunk.text
         )
 
-def test_large_python_function():
+
+def test_large_python_function() -> None:
     text = (
         "def process_data():\n"
         + "    print('Processing data')\n" * 100
@@ -160,7 +160,8 @@ def test_large_python_function():
             ] == chunk.text
         )
 
-def test_multiple_statements_same_line():
+
+def test_multiple_statements_same_line() -> None:
     text = "x = 1; y = 2; z = 3\n"
 
     chunks = chunk_python(
