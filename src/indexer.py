@@ -1,10 +1,11 @@
 """Build and persist the lexical index used by the RAG pipeline."""
 
+from bisect import bisect_right
 from pathlib import Path
 
 from tqdm import tqdm
 
-from src.chunking import chunk_file
+from src.chunking import chunk_file, find_markdown_headings
 from src.loader import find_files, read_file
 from src.models import CorpusIndex, IndexedChunk
 from src.tokenizer import tokenize
@@ -41,11 +42,24 @@ def build_index(
         text = read_file(path)
         if text is None:
             continue
+        headings = (
+            find_markdown_headings(text)
+            if path.suffix.lower() == ".md" else []
+        )
         for chunk in chunk_file(path.as_posix(), text, max_chunk_size):
+            start = chunk.first_character_index
+            tokens = tokenize(chunk.text)
+            heading_index = bisect_right(
+                headings, start, key=lambda heading: heading[0]
+            ) - 1
+            if heading_index >= 0:
+                heading_start, title = headings[heading_index]
+                if heading_start < start:
+                    tokens.extend(tokenize(title))
             indexed_chunks.append(
                 IndexedChunk(
                     **chunk.model_dump(),
-                    tokens=tokenize(chunk.text),
+                    tokens=tokens,
                 )
             )
     return CorpusIndex(

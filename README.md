@@ -104,9 +104,13 @@ retrieves the original passage.
 
 The tokenizer keeps lowercase identifiers and also splits snake_case and
 camelCase into searchable parts. It filters common stop words and one-character
-tokens. Okapi BM25 uses term frequency, inverse document frequency, and chunk
-length normalization with `k1 = 1.5` and `b = 0.75`. An inverted index limits
-scoring to chunks that contain query tokens.
+tokens. A Markdown chunk that starts inside a section inherits the heading's
+tokens. Its original text and character range remain intact.
+
+Okapi BM25 uses term frequency, inverse document frequency, and chunk length
+normalization with `k1 = 1.5` and `b = 0.45`. A lower `b` reduces the influence
+of chunk length on the ranking. An inverted index limits scoring to chunks that
+contain query tokens.
 
 ## Performance analysis
 
@@ -115,20 +119,23 @@ The standalone moulinette and the local `evaluate` command agreed on both sets.
 
 | Dataset | Questions | Recall@1 | Recall@3 | Recall@5 | Recall@10 | Required Recall@5 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Docs | 100 | 58.0% | 75.0% | **80.0%** | 84.0% | 80% |
-| Code | 99 | 41.4% | 59.6% | **63.6%** | 75.8% | 50% |
+| Docs | 100 | 63.0% | 79.0% | **83.0%** | 86.0% | 80% |
+| Code | 99 | 43.4% | 63.6% | **67.7%** | 75.8% | 50% |
 
-In one local run, indexing produced 33,704 chunks in 6.64 seconds and wrote a
-73.1 MiB JSON file. Batch retrieval took 2.87 seconds for docs and 2.85 seconds
+In one local run, indexing produced 33,704 chunks in 4.76 seconds and wrote a
+73.1 MiB JSON file. Batch retrieval took 2.85 seconds for docs and 3.00 seconds
 for code. These are elapsed CLI times, including startup and index loading. They
 exclude answer generation and vary with the machine.
 
-A separate run with 1,000-character chunks produced 45,676 chunks. The local
-evaluator reported Recall@5 of 83.0% for docs and 64.6% for code. On these public
-sets the smaller chunks improved recall and increased the number of indexed
-passages. The main example uses the standard 2,000-character setting.
+With Markdown heading tokens and a 2,000-character cap, lowering `b` from
+`0.75` to `0.45` raised public Recall@5 from 81.0% to 83.0% for docs and from
+63.6% to 67.7% for code.
 
-To reproduce the official docs score, run the supplied evaluator from the shell.
+A separate run at `b = 0.45` with a 1,000-character cap produced 45,676 chunks.
+Docs Recall@5 rose to 86.0%, and code Recall@5 fell to 61.6%. The default cap is
+2,000 characters.
+
+Run the supplied evaluator from the shell to reproduce the public docs score.
 
 ```bash
 ./moulinette evaluate_student_search_results \

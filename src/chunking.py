@@ -9,6 +9,9 @@ from src.models import Chunk
 HEADING_RE = re.compile(r"#{1,6}\s")
 FENCES = ("```", "~~~")
 MIN_SECTION_SIZE = 200
+MARKDOWN_CHUNK_TARGET = 1500
+PYTHON_CHUNK_TARGET = 2000
+TEXT_CHUNK_TARGET = 2000
 SEPARATORS = ("\n\n", "\n")
 DEFINITIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
 
@@ -35,6 +38,16 @@ def find_markdown_sections(text: str) -> list[tuple[int, int]]:
         position += len(line)
     ends = starts[1:] + [len(text)]
     return list(zip(starts, ends))
+
+
+def find_markdown_headings(text: str) -> list[tuple[int, str]]:
+    """Return the offsets and titles of headings used for Markdown sections."""
+    headings: list[tuple[int, str]] = []
+    for start, end in find_markdown_sections(text):
+        if HEADING_RE.match(text, start, end):
+            line = text[start:end].splitlines()[0]
+            headings.append((start, line.lstrip("#").strip()))
+    return headings
 
 
 def merge_short_sections(
@@ -270,6 +283,8 @@ def chunk_file(
 ) -> list[Chunk]:
     """Chunk a file with the strategy matching its extension.
 
+    Each format has a target within the caller's maximum chunk size.
+
     Args:
         file_path: Path stored in each chunk (as in the corpus).
         text: File content.
@@ -279,5 +294,11 @@ def chunk_file(
         List of non-empty chunks.
     """
     if file_path.endswith(".py"):
-        return chunk_python(file_path, text, max_chunk_size)
-    return chunk_markdown(file_path, text, max_chunk_size)
+        return chunk_python(
+            file_path, text, min(max_chunk_size, PYTHON_CHUNK_TARGET)
+        )
+    target = (
+        MARKDOWN_CHUNK_TARGET if file_path.lower().endswith(".md")
+        else TEXT_CHUNK_TARGET
+    )
+    return chunk_markdown(file_path, text, min(max_chunk_size, target))

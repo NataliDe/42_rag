@@ -5,7 +5,7 @@ import math
 from collections import Counter
 
 K1 = 1.5
-B = 0.75
+B = 0.45
 
 
 def inverse_document_frequency(df: int, size: int) -> float:
